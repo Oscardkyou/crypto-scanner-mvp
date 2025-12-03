@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crypto Anti-Scam Scanner MVP</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            background: linear-gradient(135deg, #0f172a, #1e293b);
+            min-height: 100vh;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+        }
+        .glow {
+            box-shadow: 0 0 20px rgba(59, 130, 246, 0.5);
+        }
+        .coin-btn {
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.75rem;
+            border: 2px solid;
+            font-weight: 600;
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+        .coin-btn:hover {
+            transform: scale(1.05);
+        }
+        .coin-btn.active {
+            box-shadow: 0 0 15px currentColor;
+        }
+    </style>
+</head>
+<body class="text-gray-100">
+    <div class="container mx-auto px-4 py-12 max-w-4xl">
+        <!-- Header -->
+        <header class="text-center mb-12">
+            <h1 class="text-4xl md:text-5xl font-bold mb-4 bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">
+                <i class="fas fa-shield-alt mr-3"></i>Crypto Anti-Scam Scanner MVP
+            </h1>
+            <p class="text-gray-400 text-lg">Check any Ethereum or Bitcoin address for potential scams, risks, and reputation</p>
+        </header>
+
+        <!-- Scanner Card -->
+        <div class="bg-gray-800/50 backdrop-blur-lg rounded-2xl p-8 border border-gray-700 glow">
+            <div class="mb-8">
+                <label class="block text-gray-300 mb-3 text-lg font-medium">
+                    <i class="fas fa-wallet mr-2"></i>Enter Wallet Address
+                </label>
+                <input
+                    type="text"
+                    id="addressInput"
+                    placeholder="e.g., 0x742d35Cc6634C0532925a3b844Bc9e... or 1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"
+                    class="w-full p-4 rounded-xl bg-gray-900 border border-gray-600 text-white placeholder-gray-500 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                >
+            </div>
+
+            <div class="flex flex-col md:flex-row gap-6 mb-10">
+                <!-- Coin Selector -->
+                <div class="flex-1">
+                    <label class="block text-gray-300 mb-3 text-lg font-medium">
+                        <i class="fas fa-coins mr-2"></i>Select Blockchain
+                    </label>
+                    <div class="flex gap-4">
+                        <button onclick="selectCoin('ETH')" id="btnETH" class="coin-btn active bg-blue-900/40 border-blue-500 text-blue-300">
+                            <i class="fab fa-ethereum mr-2"></i> Ethereum (ETH)
+                        </button>
+                        <button onclick="selectCoin('BTC')" id="btnBTC" class="coin-btn bg-orange-900/40 border-orange-500 text-orange-300">
+                            <i class="fab fa-bitcoin mr-2"></i> Bitcoin (BTC)
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Risk Level Info -->
+                <div class="flex-1">
+                    <label class="block text-gray-300 mb-3 text-lg font-medium">
+                        <i class="fas fa-exclamation-triangle mr-2"></i>Risk Indicators
+                    </label>
+                    <div class="flex flex-wrap gap-3">
+                        <span class="px-3 py-1 bg-red-900/30 text-red-300 rounded-full text-sm">High Risk</span>
+                        <span class="px-3 py-1 bg-yellow-900/30 text-yellow-300 rounded-full text-sm">Medium</span>
+                        <span class="px-3 py-1 bg-green-900/30 text-green-300 rounded-full text-sm">Low Risk</span>
+                        <span class="px-3 py-1 bg-gray-700 text-gray-300 rounded-full text-sm">Unknown</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Scan Button -->
+            <div class="text-center">
+                <button onclick="startScan()" id="scanBtn" class="px-12 py-4 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 rounded-xl text-xl font-bold transition-all duration-300 transform hover:scale-105 active:scale-95 shadow-2xl">
+                    <i class="fas fa-search mr-3"></i>Scan Address Now
+                </button>
+                <p class="text-gray-500 mt-4 text-sm">We'll check the address against known scam databases and transaction patterns.</p>
+            </div>
+        </div>
+
+        <!-- Results Section -->
+        <div id="results" class="mt-12 hidden">
+            <h2 class="text-3xl font-bold mb-6 text-white">
+                <i class="fas fa-poll mr-3"></i>Scan Results
+            </h2>
+            <div class="bg-gray-800/50 backdrop-blur-lg rounded-2xl p-8 border border-gray-700">
+                <div class="flex items-center justify-between mb-6 flex-wrap gap-4">
+                    <div>
+                        <h3 id="resultAddress" class="text-xl font-mono break-all"></h3>
+                        <p id="resultChain" class="text-gray-400"></p>
+                    </div>
+                    <div id="riskBadge" class="px-6 py-2 rounded-full text-lg font-bold"></div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+                    <div class="bg-gray-900/50 p-5 rounded-xl">
+                        <h4 class="text-gray-400 mb-2"><i class="fas fa-database mr-2"></i>Reputation Score</h4>
+                        <p id="score" class="text-3xl font-bold">--</p>
+                    </div>
+                    <div class="bg-gray-900/50 p-5 rounded-xl">
+                        <h4 class="text-gray-400 mb-2"><i class="fas fa-wallet mr-2"></i>Balance</h4>
+                        <p id="balance" class="text-3xl font-bold">--</p>
+                        <p id="balanceUsd" class="text-sm text-gray-500"></p>
+                    </div>
+                    <div class="bg-gray-900/50 p-5 rounded-xl">
+                        <h4 class="text-gray-400 mb-2"><i class="fas fa-exchange-alt mr-2"></i>Transactions</h4>
+                        <p id="transactions" class="text-3xl font-bold">--</p>
+                    </div>
+                    <div class="bg-gray-900/50 p-5 rounded-xl">
+                        <h4 class="text-gray-400 mb-2"><i class="fas fa-coins mr-2"></i>Tokens</h4>
+                        <p id="tokens" class="text-3xl font-bold">--</p>
+                    </div>
+                </div>
+
+                <div class="mt-8 pt-8 border-t border-gray-700">
+                    <h4 class="text-xl font-bold mb-4">Detailed Analysis</h4>
+                    <div id="analysis" class="text-gray-300">
+                        <!-- Results will appear here -->
+                    </div>
+                </div>
+
+                <div class="mt-8 text-center">
+                    <button onclick="resetScanner()" class="px-6 py-3 bg-gray-700 hover:bg-gray-600 rounded-lg font-medium transition">
+                        <i class="fas fa-redo mr-2"></i>Scan Another Address
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <footer class="mt-16 text-center text-gray-500 text-sm">
+            <p>Real-time blockchain data from Etherscan, Blockchair, and CoinGecko APIs.</p>
+            <p class="mt-2">Crypto Anti-Scam Scanner v1.0 • Built with Django & Tailwind CSS</p>
+            <p class="mt-2">
+                <a href="/api/health/" class="hover:text-blue-400 transition">API Status</a>
+                <span class="mx-2">•</span>
+                <a href="/api/market/eth/" class="hover:text-blue-400 transition">ETH Price</a>
+                <span class="mx-2">•</span>
+                <a href="/api/market/btc/" class="hover:text-blue-400 transition">BTC Price</a>
+            </p>
+        </footer>
+    </div>
+
+    <script>
+        let selectedCoin = 'ETH';
+
+        function selectCoin(coin) {
+            selectedCoin = coin;
+            document.getElementById('btnETH').classList.remove('active');
+            document.getElementById('btnBTC').classList.remove('active');
+            document.getElementById('btn' + coin).classList.add('active');
+        }
+
+        async function startScan() {
+            const address = document.getElementById('addressInput').value.trim();
+            if (!address) {
+                showNotification('Please enter a wallet address', 'error');
+                return;
+            }
+
+            const btn = document.getElementById('scanBtn');
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-3"></i> Scanning...';
+            btn.disabled = true;
+
+            try {
+                const response = await fetch(`/api/${selectedCoin.toLowerCase()}/${address}/`);
+                const data = await response.json();
+
+                if (data.status === 'error') {
+                    showNotification(data.error || 'Scan failed', 'error');
+                    return;
+                }
+
+                displayResults(address, data);
+
+                if (data.cached) {
+                    showNotification('Results loaded from cache', 'info');
+                }
+            } catch (err) {
+                console.error(err);
+                showNotification('Scan failed. Please check your connection.', 'error');
+            } finally {
+                btn.innerHTML = '<i class="fas fa-search mr-3"></i>Scan Address Now';
+                btn.disabled = false;
+            }
+        }
+
+        function displayResults(address, data) {
+            // Header info
+            document.getElementById('resultAddress').textContent = address;
+            document.getElementById('resultChain').textContent = `${data.coin || selectedCoin} Address`;
+
+            // Stats
+            const score = data.reputation_score !== undefined ? data.reputation_score : '--';
+            const transactions = data.transactions !== undefined ? data.transactions.toLocaleString() : '--';
+            const tokens = data.token_count !== undefined ? data.token_count : (selectedCoin === 'BTC' ? 'N/A' : '--');
+
+            document.getElementById('score').textContent = score;
+            document.getElementById('transactions').textContent = transactions;
+            document.getElementById('tokens').textContent = tokens;
+
+            // Balance
+            const balance = data.balance !== undefined ? data.balance : 0;
+            const balanceFormatted = selectedCoin === 'ETH'
+                ? balance.toFixed(6) + ' ETH'
+                : balance.toFixed(8) + ' BTC';
+            document.getElementById('balance').textContent = balanceFormatted;
+
+            if (data.balance_usd && data.balance_usd > 0) {
+                document.getElementById('balanceUsd').textContent = `≈ $${data.balance_usd.toLocaleString()}`;
+            } else {
+                document.getElementById('balanceUsd').textContent = '';
+            }
+
+            // Risk badge
+            const risk = data.risk || 'Unknown';
+            const badge = document.getElementById('riskBadge');
+            badge.textContent = `${risk} Risk`;
+            badge.className = 'px-6 py-2 rounded-full text-lg font-bold ' + getRiskClass(risk);
+
+            // Analysis section
+            let analysisHtml = '';
+
+            // Warnings first
+            if (data.warnings && data.warnings.length > 0) {
+                analysisHtml += '<div class="mb-6 p-4 bg-yellow-900/20 border border-yellow-700/50 rounded-xl">';
+                analysisHtml += '<h5 class="font-bold text-yellow-300 mb-2"><i class="fas fa-exclamation-triangle mr-2"></i>Warnings</h5>';
+                analysisHtml += '<ul class="list-disc pl-5 text-yellow-200 space-y-1">';
+                data.warnings.forEach(w => {
+                    analysisHtml += `<li>${w}</li>`;
+                });
+                analysisHtml += '</ul></div>';
+            }
+
+            // Analysis points
+            if (data.analysis && data.analysis.length > 0) {
+                analysisHtml += '<div class="space-y-2">';
+                data.analysis.forEach(item => {
+                    analysisHtml += `<p class="text-gray-300">${item}</p>`;
+                });
+                analysisHtml += '</div>';
+            }
+
+            // Additional info
+            analysisHtml += '<div class="mt-6 grid grid-cols-1 md:grid-cols-2 gap-4">';
+
+            if (data.first_seen) {
+                analysisHtml += `
+                    <div class="bg-gray-900/30 p-3 rounded-lg">
+                        <span class="text-gray-500">First Activity:</span>
+                        <span class="ml-2 text-white">${data.first_seen}</span>
+                    </div>`;
+            }
+            if (data.last_seen) {
+                analysisHtml += `
+                    <div class="bg-gray-900/30 p-3 rounded-lg">
+                        <span class="text-gray-500">Last Activity:</span>
+                        <span class="ml-2 text-white">${data.last_seen}</span>
+                    </div>`;
+            }
+            if (data.total_received !== undefined && selectedCoin === 'BTC') {
+                analysisHtml += `
+                    <div class="bg-gray-900/30 p-3 rounded-lg">
+                        <span class="text-gray-500">Total Received:</span>
+                        <span class="ml-2 text-green-400">${data.total_received.toFixed(8)} BTC</span>
+                    </div>`;
+            }
+            if (data.total_sent !== undefined && selectedCoin === 'BTC') {
+                analysisHtml += `
+                    <div class="bg-gray-900/30 p-3 rounded-lg">
+                        <span class="text-gray-500">Total Sent:</span>
+                        <span class="ml-2 text-red-400">${data.total_sent.toFixed(8)} BTC</span>
+                    </div>`;
+            }
+
+            analysisHtml += '</div>';
+
+            // Source info
+            analysisHtml += `
+                <div class="mt-6 pt-4 border-t border-gray-700/50 text-sm text-gray-500">
+                    <i class="fas fa-info-circle mr-2"></i>
+                    Data source: ${data.source || 'Blockchain APIs'}
+                    ${data.timestamp ? ` • Scanned: ${new Date(data.timestamp).toLocaleString()}` : ''}
+                </div>`;
+
+            document.getElementById('analysis').innerHTML = analysisHtml;
+
+            // Show results
+            document.getElementById('results').classList.remove('hidden');
+            window.scrollTo({ top: document.getElementById('results').offsetTop - 50, behavior: 'smooth' });
+        }
+
+        function getRiskClass(risk) {
+            switch(risk) {
+                case 'High': return 'bg-red-900/50 text-red-300';
+                case 'Medium': return 'bg-yellow-900/50 text-yellow-300';
+                case 'Low': return 'bg-green-900/50 text-green-300';
+                default: return 'bg-gray-700 text-gray-300';
+            }
+        }
+
+        function showNotification(message, type = 'info') {
+            // Create notification element
+            const notification = document.createElement('div');
+            notification.className = `fixed top-4 right-4 px-6 py-3 rounded-lg shadow-lg z-50 transition-all duration-300 transform translate-x-full ${
+                type === 'error' ? 'bg-red-600' :
+                type === 'success' ? 'bg-green-600' :
+                'bg-blue-600'
+            }`;
+            notification.innerHTML = `
+                <div class="flex items-center gap-3">
+                    <i class="fas ${type === 'error' ? 'fa-times-circle' : type === 'success' ? 'fa-check-circle' : 'fa-info-circle'}"></i>
+                    <span>${message}</span>
+                </div>
+            `;
+
+            document.body.appendChild(notification);
+
+            // Animate in
+            setTimeout(() => notification.classList.remove('translate-x-full'), 10);
+
+            // Remove after 3 seconds
+            setTimeout(() => {
+                notification.classList.add('translate-x-full');
+                setTimeout(() => notification.remove(), 300);
+            }, 3000);
+        }
+
+        function resetScanner() {
+            document.getElementById('addressInput').value = '';
+            document.getElementById('results').classList.add('hidden');
+            selectedCoin = 'ETH';
+            selectCoin('ETH');
+        }
+
+        // Allow Enter key to trigger scan
+        document.getElementById('addressInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                startScan();
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+# Django Core
+Django>=4.2,<5.3
+gunicorn>=21.0.0
+
+# Environment & Config
+python-dotenv>=1.0.0
+
+# HTTP Requests
+requests>=2.31.0
+
+# Static Files (Production)
+whitenoise>=6.6.0
+
+# Database (Production - PostgreSQL)
+psycopg2-binary>=2.9.9
+dj-database-url>=2.1.0
+
+# Caching (Production - Redis)
+# django-redis>=5.4.0
+
+# Rate Limiting (optional)
+# django-ratelimit>=4.1.0
+
+# API Documentation (optional)
+# drf-yasg>=1.21.0
+
+# Monitoring (optional)
+# sentry-sdk>=1.35.0
