@@ -184,9 +184,12 @@ LOGGING = {
 # API KEYS CONFIGURATION (from environment variables)
 # =============================================================================
 ETHERSCAN_API_KEY = os.environ.get('ETHERSCAN_API_KEY', '')
+BSCSCAN_API_KEY = os.environ.get('BSCSCAN_API_KEY', '')
+POLYGONSCAN_API_KEY = os.environ.get('POLYGONSCAN_API_KEY', '')
 BLOCKCHAIR_API_KEY = os.environ.get('BLOCKCHAIR_API_KEY', '')
 BLOCKCYPHER_API_KEY = os.environ.get('BLOCKCYPHER_API_KEY', '')
 ETHPLORER_API_KEY = os.environ.get('ETHPLORER_API_KEY', 'freekey')
+GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
 
 # =============================================================================
 # SECURITY SETTINGS FOR PRODUCTION

@@ -5,7 +5,10 @@ Endpoints:
 - GET / - Landing page
 - GET /api/eth/<address>/ - Scan Ethereum address
 - GET /api/btc/<address>/ - Scan Bitcoin address
+- GET /api/bsc/<address>/ - Scan BSC address
+- GET /api/polygon/<address>/ - Scan Polygon address
 - POST /api/scan/ - Universal scan endpoint
+- GET /api/contract/<address>/ - Analyze smart contract
 - GET /api/market/<coin>/ - Get market data
 """
 
@@ -197,6 +200,87 @@ def health_check(request):
     return JsonResponse({
         "status": "healthy",
         "service": "Crypto Anti-Scam Scanner",
-        "version": "1.0.0",
+        "version": "2.0.0",
         "timestamp": datetime.now().isoformat()
     })
+
+
+# =========================================================================
+# MULTI-CHAIN ENDPOINTS (BSC, Polygon)
+# =========================================================================
+
+@require_http_methods(["GET"])
+def scan_bsc(request, address: str):
+    """Scan BSC (Binance Smart Chain) address."""
+    cache_key = f"bsc_scan_{hashlib.md5(address.lower().encode()).hexdigest()}"
+    cached_result = cache.get(cache_key)
+
+    if cached_result:
+        cached_result["cached"] = True
+        return JsonResponse(cached_result)
+
+    logger.info(f"Scanning BSC address: {address}")
+    result = scanner.scan_chain(address, chain="bsc")
+
+    result["timestamp"] = datetime.now().isoformat()
+    result["cached"] = False
+
+    if result.get("status") == "success":
+        cache.set(cache_key, result, timeout=300)
+
+    return JsonResponse(result)
+
+
+@require_http_methods(["GET"])
+def scan_polygon(request, address: str):
+    """Scan Polygon (MATIC) address."""
+    cache_key = f"polygon_scan_{hashlib.md5(address.lower().encode()).hexdigest()}"
+    cached_result = cache.get(cache_key)
+
+    if cached_result:
+        cached_result["cached"] = True
+        return JsonResponse(cached_result)
+
+    logger.info(f"Scanning Polygon address: {address}")
+    result = scanner.scan_chain(address, chain="polygon")
+
+    result["timestamp"] = datetime.now().isoformat()
+    result["cached"] = False
+
+    if result.get("status") == "success":
+        cache.set(cache_key, result, timeout=300)
+
+    return JsonResponse(result)
+
+
+# =========================================================================
+# SMART CONTRACT ANALYSIS
+# =========================================================================
+
+@require_http_methods(["GET"])
+def analyze_contract(request, address: str):
+    """
+    Analyze smart contract for security issues.
+
+    Query params:
+    - chain: eth (default), bsc, polygon
+    """
+    chain = request.GET.get("chain", "eth").lower()
+
+    cache_key = f"contract_{chain}_{hashlib.md5(address.lower().encode()).hexdigest()}"
+    cached_result = cache.get(cache_key)
+
+    if cached_result:
+        cached_result["cached"] = True
+        return JsonResponse(cached_result)
+
+    logger.info(f"Analyzing contract on {chain}: {address}")
+    result = scanner.analyze_contract(address, chain=chain)
+
+    result["timestamp"] = datetime.now().isoformat()
+    result["cached"] = False
+
+    if result.get("status") == "success":
+        cache.set(cache_key, result, timeout=600)  # Cache for 10 minutes
+
+    return JsonResponse(result)

@@ -3,7 +3,10 @@ Crypto Scanner Services - Real API integrations for blockchain data.
 
 Supports:
 - Ethereum (ETH) via Etherscan, Ethplorer
+- Binance Smart Chain (BSC) via BscScan
+- Polygon (MATIC) via Polygonscan
 - Bitcoin (BTC) via BlockCypher, Blockchair, Blockchain.com, Mempool.space
+- Smart Contract Analysis via Gemini AI
 - Market data via CoinGecko (free, no API key)
 """
 
@@ -23,15 +26,27 @@ class CryptoScanner:
     """Main scanner class for cryptocurrency address analysis."""
 
     def __init__(self):
+        # API Keys
         self.etherscan_api_key = getattr(settings, 'ETHERSCAN_API_KEY', '')
+        self.bscscan_api_key = getattr(settings, 'BSCSCAN_API_KEY', '')
+        self.polygonscan_api_key = getattr(settings, 'POLYGONSCAN_API_KEY', '')
         self.blockchair_api_key = getattr(settings, 'BLOCKCHAIR_API_KEY', '')
         self.blockcypher_api_key = getattr(settings, 'BLOCKCYPHER_API_KEY', '')
         self.ethplorer_api_key = getattr(settings, 'ETHPLORER_API_KEY', 'freekey')
+        self.gemini_api_key = getattr(settings, 'GEMINI_API_KEY', '')
+
         self.timeout = 10
         self.session = requests.Session()
         self.session.headers.update({
             'User-Agent': 'CryptoScanner/1.0'
         })
+
+        # Chain API endpoints
+        self.chain_apis = {
+            'eth': {'url': 'https://api.etherscan.io/api', 'key': self.etherscan_api_key},
+            'bsc': {'url': 'https://api.bscscan.com/api', 'key': self.bscscan_api_key},
+            'polygon': {'url': 'https://api.polygonscan.com/api', 'key': self.polygonscan_api_key},
+        }
 
     # =========================================================================
     # ADDRESS VALIDATION
@@ -560,6 +575,309 @@ class CryptoScanner:
             logger.error(f"Market data error: {e}")
 
         return {"status": "error", "error": "Could not fetch market data"}
+
+    # =========================================================================
+    # MULTI-CHAIN SCANNING (BSC, Polygon)
+    # =========================================================================
+
+    def scan_chain(self, address: str, chain: str = "eth") -> Dict[str, Any]:
+        """
+        Scan address on specified chain (eth, bsc, polygon).
+        Uses same address format as Ethereum (0x...).
+        """
+        chain = chain.lower()
+        if chain not in self.chain_apis:
+            return {"status": "error", "error": f"Unsupported chain: {chain}"}
+
+        if not self.validate_eth_address(address):
+            return {
+                "status": "error",
+                "error": "Invalid address format",
+                "address": address,
+                "chain": chain.upper()
+            }
+
+        chain_config = self.chain_apis[chain]
+        chain_names = {"eth": "Ethereum", "bsc": "BSC", "polygon": "Polygon"}
+        native_tokens = {"eth": "ETH", "bsc": "BNB", "polygon": "MATIC"}
+        coingecko_ids = {"eth": "ethereum", "bsc": "binancecoin", "polygon": "matic-network"}
+
+        result = {
+            "status": "success",
+            "address": address,
+            "chain": chain.upper(),
+            "coin": native_tokens[chain],
+            "valid": True,
+            "balance": 0,
+            "balance_usd": 0,
+            "transactions": 0,
+            "token_count": 0,
+            "reputation_score": 50,
+            "risk": "Medium",
+            "warnings": [],
+            "analysis": [],
+            "first_seen": None,
+            "last_seen": None,
+            "source": f"{chain_names[chain]}Scan"
+        }
+
+        # Get balance
+        try:
+            params = {
+                "module": "account",
+                "action": "balance",
+                "address": address,
+                "tag": "latest",
+                "apikey": chain_config['key'] or ""
+            }
+            response = self.session.get(chain_config['url'], params=params, timeout=self.timeout)
+            if response.status_code == 200:
+                data = response.json()
+                if data.get("status") == "1":
+                    balance_wei = int(data.get("result", 0))
+                    result["balance"] = balance_wei / 10**18
+                    result["analysis"].append(f"💰 Balance: {result['balance']:.6f} {native_tokens[chain]}")
+        except Exception as e:
+            logger.warning(f"{chain} balance error: {e}")
+
+        # Get transactions
+        try:
+            params = {
+                "module": "account",
+                "action": "txlist",
+                "address": address,
+                "startblock": 0,
+                "endblock": 99999999,
+                "page": 1,
+                "offset": 100,
+                "sort": "asc",
+                "apikey": chain_config['key'] or ""
+            }
+            response = self.session.get(chain_config['url'], params=params, timeout=self.timeout)
+            if response.status_code == 200:
+                data = response.json()
+                if data.get("status") == "1":
+                    txs = data.get("result", [])
+                    if txs:
+                        result["transactions"] = len(txs)
+                        result["first_seen"] = datetime.fromtimestamp(int(txs[0]["timeStamp"])).strftime("%Y-%m-%d")
+                        result["last_seen"] = datetime.fromtimestamp(int(txs[-1]["timeStamp"])).strftime("%Y-%m-%d")
+        except Exception as e:
+            logger.warning(f"{chain} transactions error: {e}")
+
+        # Get token count
+        try:
+            params = {
+                "module": "account",
+                "action": "tokentx",
+                "address": address,
+                "page": 1,
+                "offset": 100,
+                "apikey": chain_config['key'] or ""
+            }
+            response = self.session.get(chain_config['url'], params=params, timeout=self.timeout)
+            if response.status_code == 200:
+                data = response.json()
+                if data.get("status") == "1":
+                    tokens = set()
+                    for tx in data.get("result", []):
+                        tokens.add(tx.get("contractAddress"))
+                    result["token_count"] = len(tokens)
+                    if result["token_count"] > 0:
+                        result["analysis"].append(f"🪙 Interacted with {result['token_count']} tokens")
+        except Exception as e:
+            logger.warning(f"{chain} token error: {e}")
+
+        # Get price
+        try:
+            price = self._coingecko_get_price(coingecko_ids[chain])
+            if price and result["balance"] > 0:
+                result["balance_usd"] = round(result["balance"] * price, 2)
+                result["analysis"].append(f"💵 Value: ~${result['balance_usd']:,.2f} USD")
+        except Exception as e:
+            logger.warning(f"Price error: {e}")
+
+        # Calculate risk
+        result = self._calculate_eth_risk(result)
+
+        return result
+
+    # =========================================================================
+    # SMART CONTRACT ANALYSIS
+    # =========================================================================
+
+    def analyze_contract(self, address: str, chain: str = "eth") -> Dict[str, Any]:
+        """
+        Analyze smart contract for security issues.
+        Fetches source code and uses AI for analysis.
+        """
+        chain = chain.lower()
+        if chain not in self.chain_apis:
+            return {"status": "error", "error": f"Unsupported chain: {chain}"}
+
+        if not self.validate_eth_address(address):
+            return {"status": "error", "error": "Invalid contract address"}
+
+        result = {
+            "status": "success",
+            "address": address,
+            "chain": chain.upper(),
+            "contract_name": None,
+            "verified": False,
+            "source_code": None,
+            "is_proxy": False,
+            "implementation": None,
+            "security_score": None,
+            "vulnerabilities": [],
+            "warnings": [],
+            "analysis": [],
+            "ai_report": None
+        }
+
+        chain_config = self.chain_apis[chain]
+
+        # Fetch contract source code
+        try:
+            params = {
+                "module": "contract",
+                "action": "getsourcecode",
+                "address": address,
+                "apikey": chain_config['key'] or ""
+            }
+            response = self.session.get(chain_config['url'], params=params, timeout=self.timeout)
+            if response.status_code == 200:
+                data = response.json()
+                if data.get("status") == "1" and data.get("result"):
+                    contract_data = data["result"][0]
+                    source_code = contract_data.get("SourceCode", "")
+
+                    if source_code:
+                        result["verified"] = True
+                        result["source_code"] = source_code[:5000]  # Limit for display
+                        result["contract_name"] = contract_data.get("ContractName", "Unknown")
+                        result["analysis"].append(f"✅ Contract verified: {result['contract_name']}")
+
+                        # Check for proxy
+                        if contract_data.get("Proxy") == "1":
+                            result["is_proxy"] = True
+                            result["implementation"] = contract_data.get("Implementation")
+                            result["analysis"].append(f"🔄 Proxy contract → Implementation: {result['implementation']}")
+
+                        # Basic vulnerability detection
+                        result["vulnerabilities"] = self._detect_vulnerabilities(source_code)
+
+                        # AI Analysis if Gemini key available
+                        if self.gemini_api_key:
+                            ai_result = self._gemini_analyze_contract(source_code)
+                            if ai_result:
+                                result["ai_report"] = ai_result.get("report")
+                                result["security_score"] = ai_result.get("score")
+                        else:
+                            result["warnings"].append("⚠️ AI analysis unavailable (no Gemini API key)")
+                            # Calculate basic score
+                            result["security_score"] = self._calculate_contract_score(result["vulnerabilities"])
+                    else:
+                        result["verified"] = False
+                        result["warnings"].append("⚠️ Contract source code not verified")
+                        result["analysis"].append("🔍 Cannot analyze unverified contracts")
+        except Exception as e:
+            logger.error(f"Contract fetch error: {e}")
+            result["status"] = "error"
+            result["error"] = str(e)
+
+        return result
+
+    def _detect_vulnerabilities(self, source_code: str) -> list:
+        """Basic vulnerability detection in Solidity code."""
+        vulnerabilities = []
+
+        patterns = {
+            "reentrancy": (r"\.call\{value:", "Potential reentrancy vulnerability"),
+            "tx_origin": (r"tx\.origin", "tx.origin usage (phishing risk)"),
+            "selfdestruct": (r"selfdestruct|suicide", "selfdestruct found (can destroy contract)"),
+            "delegatecall": (r"delegatecall", "delegatecall usage (potential security risk)"),
+            "unchecked_call": (r"\.call\(|\.send\(", "Unchecked low-level call"),
+            "timestamp": (r"block\.timestamp|now", "Timestamp dependence"),
+            "assembly": (r"assembly\s*\{", "Inline assembly usage"),
+            "mint_function": (r"function\s+mint\s*\(", "Mint function found"),
+            "owner_only": (r"onlyOwner|require\(msg\.sender\s*==\s*owner", "Owner-only functions"),
+            "blacklist": (r"blacklist|isBlacklisted|_blacklist", "Blacklist functionality"),
+            "pause": (r"pause|whenNotPaused|_paused", "Pausable contract"),
+        }
+
+        for vuln_type, (pattern, description) in patterns.items():
+            if re.search(pattern, source_code, re.IGNORECASE):
+                severity = "High" if vuln_type in ["reentrancy", "selfdestruct", "delegatecall"] else "Medium"
+                vulnerabilities.append({
+                    "type": vuln_type,
+                    "description": description,
+                    "severity": severity
+                })
+
+        return vulnerabilities
+
+    def _calculate_contract_score(self, vulnerabilities: list) -> int:
+        """Calculate security score based on vulnerabilities."""
+        score = 100
+        for vuln in vulnerabilities:
+            if vuln["severity"] == "High":
+                score -= 20
+            elif vuln["severity"] == "Medium":
+                score -= 10
+            else:
+                score -= 5
+        return max(0, min(100, score))
+
+    def _gemini_analyze_contract(self, source_code: str) -> Optional[Dict]:
+        """Analyze contract using Gemini AI."""
+        if not self.gemini_api_key:
+            return None
+
+        try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={self.gemini_api_key}"
+
+            prompt = f"""You are a professional smart contract auditor. Analyze this Solidity code:
+
+{source_code[:8000]}
+
+Identify:
+1. Security vulnerabilities (reentrancy, overflow, backdoors, honeypots)
+2. Malicious patterns (owner-only minting, hidden fees, blacklists)
+3. Code quality issues
+
+Provide:
+- Brief summary of findings
+- Risk level (Low/Medium/High)
+- Security Score (0-100)
+
+End with exactly: "Security Score: XX/100"
+"""
+
+            payload = {
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {
+                    "temperature": 0.3,
+                    "maxOutputTokens": 2000
+                }
+            }
+
+            response = self.session.post(url, json=payload, timeout=30)
+            if response.status_code == 200:
+                data = response.json()
+                text = data.get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "")
+
+                # Extract score
+                score_match = re.search(r"Security Score:\s*(\d{1,3})/100", text)
+                score = int(score_match.group(1)) if score_match else None
+
+                return {
+                    "report": text,
+                    "score": score
+                }
+        except Exception as e:
+            logger.error(f"Gemini analysis error: {e}")
+
+        return None
 
 
 # Singleton instance
